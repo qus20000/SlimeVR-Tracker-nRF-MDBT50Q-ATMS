@@ -130,10 +130,11 @@ void configure_sense_pins(void)
 }
 
 static bool nvs_init = false;
+static bool nvs_unavailable = false;
 
 static inline void sys_nvs_init(void)
 {
-	if (nvs_init)
+	if (nvs_init || nvs_unavailable)
 		return;
 	struct flash_pages_info info;
 	fs.flash_device = NVS_PARTITION_DEVICE;
@@ -141,14 +142,25 @@ static inline void sys_nvs_init(void)
 	if (flash_get_page_info_by_offs(fs.flash_device, fs.offset, &info))
 	{
 		LOG_ERR("Failed to get page info");
+		nvs_unavailable = true;
 		return;
 	}
 	fs.sector_size = info.size; // sector_size equal to the pagesize
-	fs.sector_count = 4U; // 4 sectors
+	uint32_t max_sector_count = NVS_PARTITION_SIZE / fs.sector_size;
+	if (max_sector_count < 2U)
+	{
+		LOG_ERR("NVS partition too small: offset=0x%08x size=0x%08x sector_size=0x%08x",
+			(uint32_t)NVS_PARTITION_OFFSET, (uint32_t)NVS_PARTITION_SIZE, fs.sector_size);
+		nvs_unavailable = true;
+		return;
+	}
+	fs.sector_count = MIN(max_sector_count, 4U);
 	int err = nvs_mount(&fs);
 	if (err)
 	{
-		LOG_ERR("Failed to mount NVS");
+		LOG_ERR("Failed to mount NVS (err=%d, offset=0x%08x, sector_size=0x%08x, sector_count=%u)",
+			err, (uint32_t)fs.offset, fs.sector_size, fs.sector_count);
+		nvs_unavailable = true;
 		return;
 	}
 	nvs_init = true;
@@ -204,7 +216,8 @@ uint8_t reboot_counter_read(void)
 	if (!ram_retention_valid) // system cannot trust retained state, read from nvs
 	{
 		sys_nvs_init();
-		nvs_read(&fs, RBT_CNT_ID, &retained->reboot_counter, sizeof(retained->reboot_counter));
+		if (nvs_init)
+			nvs_read(&fs, RBT_CNT_ID, &retained->reboot_counter, sizeof(retained->reboot_counter));
 		retained_update();
 	}
 	return retained->reboot_counter;
@@ -217,7 +230,8 @@ void reboot_counter_write(uint8_t reboot_counter)
 	if (!ram_retention_valid) // system cannot trust retained state, write to nvs
 	{
 		sys_nvs_init();
-		nvs_write(&fs, RBT_CNT_ID, &retained->reboot_counter, sizeof(retained->reboot_counter));
+		if (nvs_init)
+			nvs_write(&fs, RBT_CNT_ID, &retained->reboot_counter, sizeof(retained->reboot_counter));
 	}
 	retained_update();
 }
@@ -228,6 +242,12 @@ void sys_write(uint16_t id, void *retained_ptr, const void *data, size_t len)
 	sys_nvs_init();
 	if (retained_ptr)
 		memcpy(retained_ptr, data, len);
+	if (!nvs_init)
+	{
+		if (retained_ptr)
+			retained_update();
+		return;
+	}
 	int err = nvs_write(&fs, id, data, len);
 	if (err < 0)
 	{
@@ -241,6 +261,11 @@ void sys_write(uint16_t id, void *retained_ptr, const void *data, size_t len)
 void sys_read(uint16_t id, void *data, size_t len)
 {
 	sys_nvs_init();
+	if (!nvs_init)
+	{
+		memset(data, 0, len);
+		return;
+	}
 	int err = nvs_read(&fs, id, data, len);
 	if (err < 0)
 	{
@@ -271,10 +296,12 @@ void sys_clear(void)
 
 	sys_nvs_init();
 	memset(retained, 0, sizeof(*retained));
-	nvs_clear(&fs);
+	if (nvs_init)
+		nvs_clear(&fs);
 	config_settings_init();
 	retained_update();
 	nvs_init = false;
+	nvs_unavailable = false;
 	reset_confirm = false;
 	LOG_INF("NVS and retained reset");
 }
@@ -283,6 +310,11 @@ void sys_nvs_stats(void)
 {
 	sys_nvs_init();
 	printk("Storage partition: %u bytes\n", NVS_PARTITION_SIZE);
+	if (!nvs_init)
+	{
+		printk("NVS unavailable\n");
+		return;
+	}
 	printk("Allocated NVS: %u * %u = %u bytes\n", fs.sector_size, fs.sector_count, fs.sector_size * fs.sector_count);
 	printk("NVS free: %d bytes, max: %d bytes\n", nvs_calc_free_space(&fs), nvs_sector_max_data_size(&fs));
 }
