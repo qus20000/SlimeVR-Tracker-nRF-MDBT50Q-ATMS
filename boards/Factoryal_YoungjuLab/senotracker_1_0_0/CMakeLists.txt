@@ -1,0 +1,2 @@
+zephyr_library_named(board_senotracker)
+zephyr_library_sources(board.c)

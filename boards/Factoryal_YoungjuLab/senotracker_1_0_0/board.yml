@@ -1,0 +1,6 @@
+board:
+  name: senotracker_1_0_0
+  full_name: YoungJu Tracker V0.1 (SuperMini nRF52840)
+  vendor: Factoryal_YoungJuLab
+  socs:
+    - name: nrf52840

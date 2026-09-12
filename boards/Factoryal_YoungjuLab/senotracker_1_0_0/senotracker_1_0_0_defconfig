@@ -1,0 +1,29 @@
+CONFIG_ARM_MPU=y
+CONFIG_HW_STACK_PROTECTION=y
+
+# The nRF52 system timer is driven from the 32.768 kHz LF clock.
+CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC=32768
+
+CONFIG_USB_DEVICE_STACK=y
+CONFIG_USB_DEVICE_MANUFACTURER="YoungJuLab"
+CONFIG_USB_DEVICE_PRODUCT="YoungJu Tracker V0.1"
+
+# Adafruit UF2 application: keep the MBR and upper bootloader region intact.
+# The DTS defines the application offset and size for non-sysbuild builds.
+CONFIG_BUILD_OUTPUT_UF2=y
+CONFIG_USE_DT_CODE_PARTITION=y
+CONFIG_PM_PARTITION_SIZE_NVS_STORAGE=0x4000
+
+# SuperMini supplies VBAT to VDDH; this is not the genuine nice!nano divider.
+CONFIG_BATTERY_USE_REG_BUCK_MAPPING=y
+CONFIG_LED_TRI_COLOR=y
+CONFIG_SENSOR_ROTATION_90=y
+CONFIG_USE_SENSOR_CLOCK=y
+CONFIG_SENSOR_USE_MAG=n
+
+# Physical power switch and reset button, with no separate user GPIO button.
+CONFIG_USER_SHUTDOWN=n
+CONFIG_USE_IMU_WAKE_UP=n
+CONFIG_USE_ACTIVE_TIMEOUT=n
+CONFIG_USER_EXTRA_ACTIONS=n
+CONFIG_IGNORE_RESET=y

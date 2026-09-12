@@ -6,6 +6,7 @@ Please see https://docs.slimevr.dev/smol-slimes for more information and usage.
 ## Hardware
 - https://github.com/SlimeVR/SlimeVR-Tracker-nRF-PCB
 - https://oshwlab.com/sctanf/slimenrf3
+- [YoungJu Tracker V0.1: wiring, UF2 layout and build instructions](boards/Factoryal_YoungjuLab/senotracker_1_0_0/README.md)
 
 ## License
 Unless otherwise specified, all code in this repository is dual-licensed under either:

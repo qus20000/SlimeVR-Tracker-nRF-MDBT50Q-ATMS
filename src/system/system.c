@@ -302,8 +302,16 @@ int set_sensor_clock(bool enable, float rate, float *actual_rate)
 #endif
 	*actual_rate = 0; // rate is 0 if there will be no clock source available
 	if (!device_is_ready(clk_out.dev))
+	{
+		LOG_ERR("Sensor clock PWM device is not ready");
 		return -1;
+	}
+#if DT_NODE_HAS_PROP(CLKOUT_NODE, clock_frequency)
+	// Honor board-specific PWM clocks and pass their rate to the IMU driver.
+	rate = DT_PROP(CLKOUT_NODE, clock_frequency);
+#endif
 	int err = pwm_set_dt(&clk_out, PWM_HZ(rate), enable ? PWM_HZ(rate * 2) : 0); // if clk_out is used
+	LOG_INF("Sensor clock PWM: enable=%d pin=P1.00 rate=%.0fHz err=%d", enable, (double)rate, err);
 	if (!err)
 		*actual_rate = enable ? rate : 0; // the system probably could provide the correct rate
 	return err;

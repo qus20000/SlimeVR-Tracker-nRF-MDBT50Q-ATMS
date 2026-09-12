@@ -1,0 +1,16 @@
+identifier: senotracker_1_0_0/nrf52840
+name: YoungJu Tracker V0.1 (SuperMini nRF52840)
+vendor: Factoryal_YoungJuLab
+type: mcu
+arch: arm
+ram: 256
+flash: 1024
+toolchain:
+  - zephyr
+  - gnuarmemb
+supported:
+  - adc
+  - gpio
+  - i2c
+  - pwm
+  - usb_device

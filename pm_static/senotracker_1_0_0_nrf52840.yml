@@ -1,0 +1,18 @@
+# Adafruit 0.11.0 reserves 40 KiB below the bootloader for application data.
+# Keep in sync with the board DTS, which also protects non-sysbuild builds.
+bootloader:
+  address: 0x0
+  size: 0x1000
+  region: flash_primary
+uf2_app_data:
+  address: 0xea000
+  size: 0x6000
+  region: flash_primary
+nvs_storage:
+  address: 0xf0000
+  size: 0x4000
+  region: flash_primary
+uf2_bootloader:
+  address: 0xf4000
+  size: 0xc000
+  region: flash_primary
