@@ -557,7 +557,8 @@ uint16_t icm45_data_read(uint8_t *data, uint16_t len)
 		}
 	}
 
-	if (int1_status[0] & INT1_STATUS_FIFO_THS) {
+	/* Read FIFO count directly so polling mode does not depend on INT1. */
+	{
 		uint8_t rawCount[2] = {0};
 		err |= ssi_burst_read(SENSOR_INTERFACE_DEV_IMU, ICM45686_FIFO_COUNT_0, &rawCount[0], 2);
 		uint16_t packets  = (uint16_t)(rawCount[0] << 8 | rawCount[1]); // Turn the 16 bits into a unsigned 16-bit value

@@ -536,12 +536,10 @@ static void set_update_time_ms(int time_ms)
 {
 	// TODO: maybe not get rid of it? it is now repurposed to also change FIFO threshold
 	// TODO: return pin_config and replace call in sensor_init
-#if IMU_INT_EXISTS
 	float fifo_threshold = time_ms / 1000.0f / sensor_actual_time; // target loop rate
 	sensor_fifo_threshold = fifo_threshold;
 	LOG_DBG("FIFO THS/WM/WTM: %.2f -> %d", (double)fifo_threshold, sensor_fifo_threshold);
 	sensor_imu->setup_DRDY(sensor_fifo_threshold); // do not need to reset pin config
-#endif
 	sensor_update_time_ms = time_ms; // TODO: terrible naming
 }
 
@@ -753,14 +751,16 @@ int sensor_init(void)
 		bmi_gain_apply(sensor_calibration_get_sensor_data());
 	}
 
-#if IMU_INT_EXISTS
-	// Setup interrupt
+	// Configure the IMU FIFO threshold for both interrupt and polling modes.
 	float fifo_threshold = sensor_update_time_ms / 1000.0f / sensor_actual_time; // target loop rate
 	sensor_fifo_threshold = fifo_threshold;
 	LOG_DBG("FIFO THS/WM/WTM: %.2f -> %d", (double)fifo_threshold, sensor_fifo_threshold);
 	uint8_t pin_config = sensor_imu->setup_DRDY(sensor_fifo_threshold);
 	if (pin_config == 0)
 		return -1;
+
+#if IMU_INT_EXISTS
+	// Setup the GPIO interrupt when the board provides the IMU INT1 pin.
 	uint32_t int0_gpios = NRF_DT_GPIOS_TO_PSEL(ZEPHYR_USER_NODE, int0_gpios);
 	LOG_DBG("FIFO THS/WM/WTM GPIO pin: %u, config: %u", int0_gpios, pin_config);
 	uint32_t pull_flags = ((pin_config >> 4) == NRF_GPIO_PIN_PULLDOWN ? GPIO_PULL_DOWN : 0) | ((pin_config >> 4) == NRF_GPIO_PIN_PULLUP ? GPIO_PULL_UP : 0);
@@ -769,9 +769,6 @@ int sensor_init(void)
 	gpio_pin_interrupt_configure_dt(&int0, int_flags);
 	gpio_init_callback(&sensor_cb_data, sensor_interrupt_handler, BIT(int0.pin));
 	gpio_add_callback(int0.port, &sensor_cb_data);
-#else
-	LOG_WRN("IMU FIFO THS/WM/WTM GPIO does not exist");
-	LOG_WRN("IMU FIFO THS/WM/WTM not available");
 #endif
 
 	LOG_INF("Using %s", fusion_names[fusion_id]);
@@ -884,7 +881,9 @@ void sensor_loop(void)
 				total_interface_time += k_uptime_ticks() - loop_begin;
 #endif
 
+#if IMU_INT_EXISTS
 			int16_t last_sensor_fifo_threshold = sensor_fifo_threshold;
+#endif
 
 			if (reconfig) // TODO: get rid of reconfig?
 			{
@@ -993,7 +992,9 @@ void sensor_loop(void)
 			}
 
 			// If sensors have asymmetric packets in FIFO, timesteps will not match packet count
+#if IMU_INT_EXISTS
 			int processed_timesteps = MAX(g_count, a_count);
+#endif
 
 			// Free the FIFO buffer
 			k_free(raw_data);
@@ -1068,9 +1069,11 @@ void sensor_loop(void)
 				packet_errors = 0;
 			}
 
-			// Also check if expected number of timesteps when using FIFO threshold, if FIFO threshold is being used
+			// Only interrupt-driven acquisition has a fixed FIFO threshold timing.
+#if IMU_INT_EXISTS
 			if (last_sensor_fifo_threshold && processed_timesteps && processed_timesteps != last_sensor_fifo_threshold)
 				LOG_WRN("Expected %d timestep%s, got %d", last_sensor_fifo_threshold, last_sensor_fifo_threshold == 1 ? "" : "s", processed_timesteps);
+#endif
 
 			// Update fusion gyro sanity? // TODO: use to detect drift and correct or suspend tracking
 //			sensor_fusion->update_gyro_sanity(g, m);

@@ -93,7 +93,6 @@
 	};
 
 	zephyr,user {
-		int0-gpios = <&gpio0 17 GPIO_ACTIVE_LOW>;
 		led-gpios = <&gpio0 15 (GPIO_ACTIVE_HIGH | GPIO_OPEN_SOURCE)>;
 	};
 };

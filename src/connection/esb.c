@@ -457,6 +457,11 @@ void esb_pair(void)
 	connection_set_id(paired_addr[1]);
 
 	esb_set_addr_paired();
+	if (!esb_initialized) {
+		int err = esb_initialize(true);
+		if (err)
+			LOG_ERR("Failed to initialize paired ESB: %d", err);
+	}
 	esb_paired = true;
 	clocks_stop();
 }
@@ -486,14 +491,17 @@ void esb_write(uint8_t *data)
 	if (!clock_status)
 		clocks_start();
 	tx_payload.pipe = 1; // using base address 1
-#if defined(NRF54L15_XXAA) // TODO: esb halts with ack and tx fail
+	/*
+	 * Tracking data is realtime state. Re-sending old samples after an ACK loss
+	 * creates duplicate sequence numbers on the receiver and can back up the
+	 * ESB TX FIFO, so use no-ack for paired data packets.
+	 */
 	tx_payload.noack = true;
-#else
-	tx_payload.noack = false;
-#endif
 	memcpy(tx_payload.data, data, tx_payload.length);
 	esb_flush_tx(); // this will clear all transmissions even if they did not complete
-	esb_write_payload(&tx_payload); // Add transmission to queue
+	int err = esb_write_payload(&tx_payload); // Add transmission to queue
+	if (err)
+		LOG_WRN("Failed to queue ESB payload: %d", err);
 	send_data = true;
 }
 
