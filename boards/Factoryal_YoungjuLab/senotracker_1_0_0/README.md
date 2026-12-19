@@ -48,6 +48,38 @@ the nRF52840 internal selector value 132 (`128 + 4`) for VDDH/5. A genuine
 nice!nano instead uses a battery divider on P0.04/AIN2 and requires another
 configuration. The carrier does not expose charger status pins.
 
+## BNO085 Build
+
+The optional BNO085 image uses the same board and UF2 bootloader. It reads the
+sensor's 100 Hz AR/VR stabilized game rotation vector and linear acceleration
+through CEVA SH-2, following the SlimeVR ESP report setup. The sensor handles
+fusion and calibration internally. The tracker ZRO, six-side calibration and
+IMU wake-on-motion are unavailable in this build.
+
+| BNO085 I2C breakout | YoungJuTracker |
+| --- | --- |
+| SDA | P0.06 |
+| SCL | P0.08 |
+| INT (active low, required) | P0.17 |
+| Power / GND | 3.3 V / GND on a compatible breakout |
+
+Set the breakout to I2C mode and address 0x4A. For 0x4B, change the child
+node's unit address and `reg` in `bno085.overlay`. Use I2C pull-ups to 3.3 V.
+The application sends a software reset at startup. No PWM clock is needed.
+Install one IMU. Check sensor rotation for the mounting of the BNO085.
+
+Use these options with NCS 3.2.4 in a separate application build:
+
+```sh
+west build --no-sysbuild -b senotracker_1_0_0/nrf52840 -d build_youngju_bno085 . -- -DBOARD_ROOT=. \
+  -DEXTRA_CONF_FILE=boards/Factoryal_YoungjuLab/senotracker_1_0_0/bno085.conf \
+  "-DDTC_OVERLAY_FILE=socs/nrf52840.overlay;boards/Factoryal_YoungjuLab/senotracker_1_0_0/bno085.overlay"
+```
+
+Flash `build_youngju_bno085/zephyr/zephyr.uf2` and check for
+`BNO085 ready at 0x4a, reports at 100 Hz` in the USB console. Then check
+orientation and motion in SlimeVR Server. The default board build uses ICM45686.
+
 ## Bootloader And Flash
 
 Installed bootloader: `nice_nano_bootloader-0.11.0_s140_6.1.1.hex`.

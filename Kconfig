@@ -4,6 +4,12 @@
 # SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
 #
 
+config SENSOR_BNO085
+    bool "Use BNO085 onboard fusion over I2C"
+    depends on I2C_GPIO && I2C_GPIO_CLOCK_STRETCHING
+    help
+      Use the BNO085 overlay and the sensor's fused orientation reports.
+
 config USE_SLIMENRF_CONSOLE
     bool "Use basic console"
     default y

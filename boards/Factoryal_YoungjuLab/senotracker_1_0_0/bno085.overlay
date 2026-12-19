@@ -1,0 +1,27 @@
+&i2c0 {
+	status = "disabled";
+};
+
+&imu {
+	status = "disabled";
+};
+
+/ {
+	zephyr,user {
+		bno-int-gpios = <&gpio0 17 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+
+	bno_i2c: i2c-bno {
+		compatible = "gpio-i2c";
+		status = "okay";
+		clock-frequency = <400000>;
+		sda-gpios = <&gpio0 6 GPIO_OPEN_DRAIN>;
+		scl-gpios = <&gpio0 8 GPIO_OPEN_DRAIN>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		bno085: bno085@4a {
+			reg = <0x4a>;
+		};
+	};
+};

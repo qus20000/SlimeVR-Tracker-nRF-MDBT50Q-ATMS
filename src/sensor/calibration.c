@@ -771,6 +771,11 @@ static void sensor_sample_mag_magneto_sample(const float a[3], const float m[3])
 static int sensor_calibration_request(int id)
 {
 	static int requested = 0;
+	if (id > 0 && IS_ENABLED(CONFIG_SENSOR_BNO085))
+	{
+		LOG_WRN("BNO085 uses onboard calibration");
+		return -ENOTSUP;
+	}
 	switch (id)
 	{
 	case -1: // reset/clear

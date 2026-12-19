@@ -33,6 +33,7 @@
 #include "sensors.h"
 
 #include "sensor.h"
+#include "imu/BNO085.h"
 
 #define SPI_OP SPI_MODE_CPOL | SPI_MODE_CPHA | SPI_WORD_SET(8)
 
@@ -49,7 +50,7 @@ static struct i2c_dt_spec sensor_imu_dev = I2C_DT_SPEC_GET(SENSOR_IMU_NODE);
 static struct i2c_dt_spec sensor_imu_dev = {0};
 #endif
 
-#if !SENSOR_IMU_SPI_EXISTS && !SENSOR_IMU_EXISTS
+#if !SENSOR_IMU_SPI_EXISTS && !SENSOR_IMU_EXISTS && !defined(CONFIG_SENSOR_BNO085)
 #error "IMU node does not exist"
 #endif
 static uint8_t sensor_imu_dev_reg = 0xFF;
@@ -129,7 +130,7 @@ static int sensor_scan(void);
 static int sensor_init(void);
 static void sensor_loop(void);
 static struct k_thread sensor_thread_id;
-static K_THREAD_STACK_DEFINE(sensor_thread_id_stack, 1024);
+static K_THREAD_STACK_DEFINE(sensor_thread_id_stack, IS_ENABLED(CONFIG_SENSOR_BNO085) ? 2048 : 1024);
 
 K_THREAD_DEFINE(sensor_init_thread_id, 256, sensor_request_scan, true, NULL, NULL, SENSOR_REQUEST_SCAN_THREAD_PRIORITY, 0, 0);
 //crashing on nrf54l at 256
@@ -163,6 +164,8 @@ const char *sensor_get_sensor_mag_name(void)
 
 const char *sensor_get_sensor_fusion_name(void)
 {
+	if (IS_ENABLED(CONFIG_SENSOR_BNO085) && sensor_imu_id == IMU_BNO085)
+		return "BNO085 SH-2";
 	if (fusion_id < 0 || fusion_id >= FUSION_COUNT)
 		return "None";
 	return fusion_names[fusion_id];
@@ -214,6 +217,13 @@ int sensor_scan(void)
 	if (sensor_sensor_init)
 		return 0; // already initialized
 	sensor_sensor_scanning = true;
+
+#if defined(CONFIG_SENSOR_BNO085)
+	// SH-2 initialization verifies the configured sensor on the sensor thread.
+	sensor_sensor_init = true;
+	sensor_sensor_scanning = false;
+	return 0;
+#endif
 
 	sensor_scan_read();
 	int imu_id = -1;
@@ -486,8 +496,12 @@ void sensor_shutdown(void) // Communicate all imus to shut down
 		sys_interface_resume();
 		if (mag_available) // try to shutdown magnetometer first (in case of passthrough)
 			sensor_mag->shutdown();
+#if defined(CONFIG_SENSOR_BNO085)
+		bno085_shutdown();
+#else
 		if (!err)
 			sensor_imu->shutdown();
+#endif
 		sys_interface_suspend();
 	}
 	else
@@ -804,12 +818,51 @@ static uint64_t total_quat_fuse_time = 0;
 static uint64_t total_interface_time = 0;
 #endif
 
+#if defined(CONFIG_SENSOR_BNO085)
+static void bno085_update(void)
+{
+	static int64_t last_report_ms;
+	int64_t now = k_uptime_get();
+	float lin_a[3];
+	if (!bno085_read(q, lin_a))
+	{
+		if (now - last_report_ms > 1000 && !get_status(SYS_STATUS_SENSOR_ERROR))
+			set_status(SYS_STATUS_SENSOR_ERROR, true);
+		return;
+	}
+
+	bool first_report = !last_report_ms || get_status(SYS_STATUS_SENSOR_ERROR);
+	last_report_ms = now;
+	if (get_status(SYS_STATUS_SENSOR_ERROR))
+		set_status(SYS_STATUS_SENSOR_ERROR, false);
+	q_normalize(q, q);
+	if (first_report || !q_epsilon(q, last_q, 0.001) || !v_epsilon(lin_a, last_lin_a, 0.05))
+	{
+		memcpy(last_q, q, sizeof(q));
+		memcpy(last_lin_a, lin_a, sizeof(last_lin_a));
+		float q_offset[4];
+		q_multiply(q, q3, q_offset);
+		v_rotate(lin_a, q3, lin_a);
+		connection_update_sensor_data(q_offset, lin_a, k_uptime_ticks());
+	}
+}
+#endif
+
 void sensor_loop(void)
 {
 	if (!sensor_sensor_init)
 		return;
 	main_running = true;
 	sys_interface_resume(); // make sure interfaces are enabled
+#if defined(CONFIG_SENSOR_BNO085)
+	int err = bno085_init();
+	sensor_imu_id = err ? -1 : IMU_BNO085;
+	connection_update_sensor_ids(sensor_imu_id, -1);
+	set_status(SYS_STATUS_SENSOR_ERROR, err != 0);
+	main_ok = !err;
+	if (err)
+		LOG_ERR("BNO085 initialization failed: %d", err);
+#else
 	int err = sensor_init(); // Initialize IMUs and Fusion // TODO: run as thread before loop
 	// TODO: handle imu init error, maybe restart device?
 	// TODO: on failure to init, disable sensor interface
@@ -817,10 +870,15 @@ void sensor_loop(void)
 		set_status(SYS_STATUS_SENSOR_ERROR, true); // TODO: only handles general init error
 	else
 		main_ok = true;
+#endif
 	while (1)
 	{
 		int64_t time_begin = k_uptime_get();
+#if defined(CONFIG_SENSOR_BNO085)
 		if (main_ok)
+			bno085_update();
+#endif
+		if (main_ok && !IS_ENABLED(CONFIG_SENSOR_BNO085))
 		{
 #if DEBUG
 			int64_t loop_begin = k_uptime_ticks();
@@ -1215,6 +1273,6 @@ void main_imu_wakeup(void)
 
 void main_imu_restart(void)
 {
-	if (main_ok) // only restart fusion if initialized
+	if (sensor_fusion_init)
 		sensor_fusion->init(gyro_actual_time, accel_actual_time, mag_actual_time);
 }

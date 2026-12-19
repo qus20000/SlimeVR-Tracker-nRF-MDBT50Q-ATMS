@@ -60,6 +60,16 @@ target_sources(app PRIVATE ${files})
 target_include_directories(app PRIVATE src)
 target_include_directories(app PRIVATE vqf-c/src)
 
+if(CONFIG_SENSOR_BNO085)
+  target_include_directories(app PRIVATE lib/ceva-sh2)
+  target_sources(app PRIVATE
+    lib/ceva-sh2/sh2.c
+    lib/ceva-sh2/sh2_SensorValue.c
+    lib/ceva-sh2/sh2_util.c
+    lib/ceva-sh2/shtp.c
+  )
+endif()
+
 # Force recompile for updated build timestamp
 add_custom_target(touch_util_h ALL
     COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_SOURCE_DIR}/src/build_defines.h
